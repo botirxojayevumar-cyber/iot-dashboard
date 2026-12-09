@@ -34,6 +34,12 @@ iot-dashboard/
 
 ## Быстрый старт
 
+Один клик: **Windows** — `start_demo.bat`, **macOS/Linux** — `./start_demo.sh`
+(создаёт venv, ставит зависимости, запускает тесты, RAG-поиск и дашборд, открывает браузер).
+Для своего брокера: `start_demo.bat localhost`.
+
+Вручную:
+
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -v                       # тесты

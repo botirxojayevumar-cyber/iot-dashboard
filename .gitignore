@@ -7,3 +7,4 @@ venv/
 agent/rag_index.json
 agent/knowledge_base/downloaded/
 agent/runs/
+.venv/

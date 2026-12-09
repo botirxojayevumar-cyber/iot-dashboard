@@ -174,6 +174,8 @@ python -m pytest -v
 
 ## Task 6 — GitHub и Docker
 
+Репозиторий проекта: https://github.com/botirxojayevumar-cyber/iot-dashboard
+
 ```bash
 docker build -t iot-dashboard .
 docker run -d -p 5050:5000 -e MQTT_HOST=192.168.232.253 iot-dashboard

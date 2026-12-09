@@ -190,16 +190,30 @@ git push -u origin main
 
 ## Task 7 — Jenkins
 
-1. Jenkins → **New Item** → *Pipeline* → «iot-dashboard».
-2. *Pipeline* → **Pipeline script from SCM** → Git → URL репозитория, ветка `*/main`,
-   Script Path `Jenkinsfile`.
-3. На агенте Jenkins нужны `docker`, `curl`, `git`.
+**Готовый Jenkins в Docker** (плагины, пользователь и задача создаются автоматически, без мастера настройки):
+
+```bash
+cd jenkins
+./start_jenkins.sh https://github.com/<user>/iot-dashboard.git                       # в лаборатории
+./start_jenkins.sh https://github.com/<user>/iot-dashboard.git host.docker.internal  # дома, свой брокер
+```
+
+Jenkins: http://localhost:8080 (admin / admin). Задача `iot-dashboard` уже создана.
+
+| Файл | Назначение |
+|---|---|
+| `jenkins/Dockerfile` | образ Jenkins LTS + Docker CLI + плагины |
+| `jenkins/plugins.txt` | pipeline, git, junit, job-dsl, configuration-as-code, stage view |
+| `jenkins/casc.yaml` | Configuration as Code: админ, глобальные переменные, pipeline-задача из SCM с `pollSCM` |
+| `jenkins/start_jenkins.sh` | сборка и запуск; `JENKINS_HOME` монтируется по тому же пути, чтобы `docker run -v $WORKSPACE:/src` работал |
 
 Этапы `Jenkinsfile`: **Checkout → Validate Python syntax (compileall) → Automated tests
 (pytest в контейнере python:3.12-slim, JUnit-отчёт) → Build Docker image → Deploy
-(контейнер `iot-dashboard`, порт 5050) → Verify (`curl /health`, `/`, `/api/status`)**.
+(контейнер `iot-dashboard`, порт 5080) → Verify (`curl /health`, `/`, `/api/status`)**.
 Новые коммиты обнаруживаются автоматически через `pollSCM('H/2 * * * *')` (каждые 2 минуты).
-Если Jenkins доступен из интернета, можно дополнительно настроить GitHub webhook.
+
+Вручную (свой Jenkins): New Item → Pipeline → Pipeline script from SCM → Git → URL, ветка `*/main`,
+Script Path `Jenkinsfile`; на агенте нужны `docker`, `curl`, `git`.
 
 ## Task 8 — сценарий демонстрации
 
@@ -208,5 +222,5 @@ git push -u origin main
 3. `python agent/agent.py develop --prompt-file agent/prompts/02_add_alerts.md` — агент
    генерирует код, запускает тесты, исправляет ошибки, спрашивает подтверждение, пушит.
 4. Jenkins автоматически видит коммит → тесты → сборка → деплой → проверка.
-5. Открыть `http://<jenkins-host>:5050/` — живые данные; покрутить knob / нажать кнопки;
+5. Открыть `http://localhost:5080/` — живые данные; покрутить knob / нажать кнопки;
    выключить Wi-Fi Arduino/брокер — статус «reconnecting», после восстановления — снова «connected».

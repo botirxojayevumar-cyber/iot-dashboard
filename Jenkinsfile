@@ -20,9 +20,13 @@ pipeline {
     environment {
         IMAGE_NAME     = 'iot-dashboard'
         CONTAINER_NAME = 'iot-dashboard'
-        HOST_PORT      = '5050'
-        MQTT_HOST      = '192.168.232.253'
+        HOST_PORT      = '5080'
+        // Global Jenkins variables (jenkins/casc.yaml) override these defaults.
+        MQTT_HOST      = "${env.MQTT_HOST ?: '192.168.232.253'}"
         MQTT_PORT      = '1883'
+        // Host where the published port is reachable from the Jenkins agent:
+        // 127.0.0.1 for Jenkins on the host, host.docker.internal for Jenkins in Docker.
+        DEPLOY_HOST    = "${env.DEPLOY_HOST ?: '127.0.0.1'}"
     }
 
     stages {
@@ -85,11 +89,11 @@ pipeline {
             steps {
                 sh '''
                     curl --fail --silent --show-error --retry 15 --retry-delay 2 \
-                         --retry-all-errors --max-time 5 http://127.0.0.1:$HOST_PORT/health
-                    curl --fail --silent --max-time 5 http://127.0.0.1:$HOST_PORT/ | grep -q "IoT Dashboard"
-                    curl --fail --silent --max-time 5 http://127.0.0.1:$HOST_PORT/api/status
+                         --retry-all-errors --max-time 5 http://$DEPLOY_HOST:$HOST_PORT/health
+                    curl --fail --silent --max-time 5 http://$DEPLOY_HOST:$HOST_PORT/ | grep -q "IoT Dashboard"
+                    curl --fail --silent --max-time 5 http://$DEPLOY_HOST:$HOST_PORT/api/status
                     echo
-                    echo "Dashboard is available at http://<jenkins-host>:$HOST_PORT/"
+                    echo "Dashboard is available at http://localhost:$HOST_PORT/"
                 '''
             }
         }

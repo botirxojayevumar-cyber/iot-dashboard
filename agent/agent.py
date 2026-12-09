@@ -463,9 +463,16 @@ def main():
     if args.cmd == "build-kb":
         build_kb(args.download)
     elif args.cmd == "search":
-        for i, d in enumerate(retrieve(args.query, args.k), 1):
-            print(f"\n#{i}  score={d['score']}  [{d['source']}]\n" + "-" * 70)
-            print(d["text"][:600] + ("..." if len(d["text"]) > 600 else ""))
+        docs = retrieve(args.query, args.k)
+        print(f"\nRAG query: \"{args.query}\"   ({len(docs)} fragments found)\n")
+        print(f"{'#':<3} {'score':>7}  source")
+        print("-" * 70)
+        for i, d in enumerate(docs, 1):
+            print(f"{i:<3} {d['score']:>7.3f}  {d['source']}")
+        if docs:
+            print("\nBest fragment (#1, full text):\n" + "=" * 70)
+            print(docs[0]["text"].strip())
+            print("=" * 70)
     elif args.cmd == "develop":
         task = Path(args.prompt_file).read_text(encoding="utf-8") if args.prompt_file else args.task
         if not task:

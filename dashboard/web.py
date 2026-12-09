@@ -1,13 +1,9 @@
-"""Flask application: HTML dashboard + JSON API."""
-import time
-
 from flask import Flask, jsonify, render_template, request
 
 from . import config
 from .mqtt_client import MqttWorker
 from .processing import unit_for
 from .store import SensorStore
-
 
 def create_app(store=None, start_mqtt=None):
     app = Flask(__name__)
@@ -35,8 +31,6 @@ def create_app(store=None, start_mqtt=None):
 
     @app.route("/health")
     def health():
-        # The web app is healthy even without the broker: it must remain
-        # operational when no sensor data is available.
         return jsonify({"status": "ok", "uptime": round(time.time() - started, 1)})
 
     @app.route("/api/status")
@@ -51,6 +45,15 @@ def create_app(store=None, start_mqtt=None):
         for name, entry in data.items():
             entry.update(meta.get(name, {}))
             entry["units"] = {f: unit_for(f) for f in (entry["values"] or {})}
+            if name in config.ALERT_THRESHOLDS:
+                for field, threshold in config.ALERT_THRESHOLDS[name].items():
+                    if field in entry["values"]:
+                        if (field.endswith("_max") and entry["values"][field] > threshold["max"]) or \
+                           (field.endswith("_min") and entry["values"][field] < threshold["min"]):
+                            entry["alert"] = True
+                            break
+            else:
+                entry["alert"] = False
         return jsonify({"sensors": data, "mqtt": store.status(), "server_time": time.time()})
 
     @app.route("/api/sensors/<name>")

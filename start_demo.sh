@@ -12,6 +12,8 @@ echo; echo "=== RAG knowledge base ==="
 python agent/agent.py build-kb
 python agent/agent.py search "reconnect after broker connection lost" -k 2
 [ -n "$1" ] && export MQTT_HOST="$1"
-echo; echo "=== Dashboard: http://localhost:5000 (Ctrl+C to stop) ==="
-(sleep 2; command -v open >/dev/null && open http://localhost:5000 || xdg-open http://localhost:5000 || true) >/dev/null 2>&1 &
+# Port 5000 is taken by AirPlay Receiver on macOS, so default to 5050.
+export HTTP_PORT="${HTTP_PORT:-5050}"
+echo; echo "=== Dashboard: http://localhost:$HTTP_PORT (Ctrl+C to stop) ==="
+(sleep 2; command -v open >/dev/null && open "http://localhost:$HTTP_PORT" || xdg-open "http://localhost:$HTTP_PORT" || true) >/dev/null 2>&1 &
 python app.py

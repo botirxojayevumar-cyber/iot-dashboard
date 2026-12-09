@@ -34,7 +34,7 @@ iot-dashboard/
 
 ## Быстрый старт
 
-Один клик: **Windows** — `start_demo.bat`, **macOS/Linux** — `./start_demo.sh`
+Один клик: **Windows** — `start_demo.bat`, **macOS/Linux** — `./start_demo.sh` (порт 5050: на Mac порт 5000 занят AirPlay)
 (создаёт venv, ставит зависимости, запускает тесты, RAG-поиск и дашборд, открывает браузер).
 Для своего брокера: `start_demo.bat localhost`.
 

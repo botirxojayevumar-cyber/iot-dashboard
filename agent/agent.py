@@ -61,6 +61,16 @@ CONFIG = {
         "Dockerfile",
         "Jenkinsfile",
     ],
+    # Files sent to the LLM as context. Sending every file makes a local model
+    # slow, so a prompt can name its own with a line "Context files: a.py, b.py".
+    "context_files": [
+        "dashboard/config.py",
+        "dashboard/processing.py",
+        "dashboard/store.py",
+        "dashboard/web.py",
+        "tests/conftest.py",
+        "tests/test_web.py",
+    ],
     "writable_dirs": ["dashboard", "tests", "tools"],
     "writable_root_files": ["app.py", "requirements.txt", "requirements-dev.txt",
                             "Dockerfile", "Jenkinsfile", "docker-compose.yml", "README.md"],
@@ -85,7 +95,8 @@ CONFIG = {
         "- Tests must not need the real broker or Arduino (MQTT_ENABLED=0, fakes).\n"
         "- Answer with COMPLETE files, each in a block of the form\n"
         "  ```file:relative/path.py\n  <full file content>\n  ```\n"
-        "- Only output files that need to change. After the files, give a one-line summary."
+        "- Output ONLY the files you change or create, never unchanged files.\n"
+        "- Keep the answer short. After the files, give a one-line summary."
     ),
 
     # --- application dependencies -------------------------------------
@@ -136,6 +147,8 @@ CONFIG = {
         "openai": os.environ.get("AGENT_MODEL", "gpt-4o-mini"),
     },
     "ollama_url": os.environ.get("OLLAMA_URL", "http://localhost:11434"),
+    # Upper limit for one answer, so a local model cannot write forever.
+    "max_output_tokens": int(os.environ.get("AGENT_MAX_TOKENS", "4000")),
 }
 
 
@@ -246,15 +259,35 @@ def _post_json(url, payload, headers):
         return json.loads(resp.read())
 
 
+def _ollama_stream(model, messages):
+    """Stream the answer and print it as it is generated, so a demo shows progress."""
+    payload = {"model": model, "messages": messages, "stream": True,
+               "options": {"temperature": 0.2, "num_ctx": 16384,
+                           "num_predict": CONFIG["max_output_tokens"]}}
+    req = urllib.request.Request(f"{CONFIG['ollama_url']}/api/chat",
+                                 data=json.dumps(payload).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    parts = []
+    with urllib.request.urlopen(req, timeout=900) as resp:
+        for line in resp:
+            if not line.strip():
+                continue
+            chunk = json.loads(line)
+            text = chunk.get("message", {}).get("content", "")
+            parts.append(text)
+            print(text, end="", flush=True)
+            if chunk.get("done"):
+                break
+    print()
+    return "".join(parts)
+
+
 def call_llm(messages):
     provider = CONFIG["provider"]
     model = CONFIG["models"][provider]
     system = messages[0]["content"]
     if provider == "ollama":
-        data = _post_json(f"{CONFIG['ollama_url']}/api/chat",
-                          {"model": model, "messages": messages, "stream": False,
-                           "options": {"temperature": 0.2, "num_ctx": 32768}}, {})
-        return data["message"]["content"]
+        return _ollama_stream(model, messages)
     if provider == "anthropic":
         data = _post_json("https://api.anthropic.com/v1/messages",
                           {"model": model, "max_tokens": 16000, "system": system,
@@ -284,9 +317,16 @@ def is_writable(rel):
     return rel in CONFIG["writable_root_files"] or rel.split("/")[0] in CONFIG["writable_dirs"]
 
 
-def project_context():
+def context_files_for(task):
+    match = re.search(r"^Context files:\s*(.+)$", task, re.M)
+    if match:
+        return [f.strip() for f in match.group(1).split(",") if f.strip()]
+    return CONFIG["context_files"]
+
+
+def project_context(files):
     parts = []
-    for rel in CONFIG["app_files"]:
+    for rel in files:
         path = PROJECT_ROOT / rel
         if path.exists():
             parts.append(f"```file:{rel}\n{path.read_text(encoding='utf-8')}\n```")
@@ -296,6 +336,7 @@ def project_context():
 
 
 def build_messages(task):
+    files = context_files_for(task)
     docs = retrieve(task + " " + " ".join(CONFIG["mqtt"]["topics"]))
     doc_text = "\n\n---\n\n".join(f"[{d['source']}]\n{d['text']}" for d in docs)
     system = (CONFIG["system_prompt"]
@@ -303,7 +344,8 @@ def build_messages(task):
               + f"\nTopics: {', '.join(CONFIG['mqtt']['topics'])}"
               + f"\nDependencies: {', '.join(CONFIG['dependencies'])}")
     user = (f"## Relevant documentation (retrieved by RAG)\n\n{doc_text}\n\n"
-            f"## Current project files\n\n{project_context()}\n\n## Task\n\n{task}")
+            f"## Current project files\n\n{project_context(files)}\n\n## Task\n\n{task}")
+    print("Context files:", ", ".join(files))
     print("RAG retrieved:", ", ".join(f"{d['source']} ({d['score']})" for d in docs))
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 

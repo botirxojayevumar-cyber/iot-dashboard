@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+.env
+agent/rag_index.json
+agent/knowledge_base/downloaded/
+agent/runs/

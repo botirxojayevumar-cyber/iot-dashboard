@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arduino IoT Monitoring Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Arduino UNO R4 WiFi — IoT Dashboard</h1>
+      <p class="sub">MQTT broker <code>{{ broker }}</code></p>
+    </div>
+    <div id="status" class="status status-unknown">
+      <span class="dot"></span><span id="status-text">Loading…</span>
+    </div>
+  </header>
+
+  <section class="summary">
+    <span>Messages received: <b id="stat-received">0</b></span>
+    <span>Malformed: <b id="stat-invalid">0</b></span>
+    <span>Unsupported topic: <b id="stat-unsupported">0</b></span>
+    <span>Reconnects: <b id="stat-reconnects">0</b></span>
+    <span>Last update: <b id="last-poll">—</b></span>
+  </section>
+
+  <main class="grid">
+    {% for name, meta in sensors.items() %}
+    <article class="card" id="card-{{ name }}" data-sensor="{{ name }}">
+      <div class="card-head">
+        <h2>{{ meta.title }}</h2>
+        <span class="badge" data-role="badge">no data</span>
+      </div>
+      <p class="topic"><code>{{ meta.topic }}</code></p>
+      <div class="values" data-role="values"><p class="empty">Waiting for data…</p></div>
+      <canvas class="chart" data-role="chart" width="400" height="90"></canvas>
+      <p class="age" data-role="age"></p>
+    </article>
+    {% endfor %}
+  </main>
+
+  <footer id="error-line"></footer>
+  <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+</body>
+</html>

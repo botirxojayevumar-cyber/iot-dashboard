@@ -1,0 +1,42 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #f4f6f9; color: #1d2433;
+}
+header {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+  padding: 18px 28px; background: #fff; border-bottom: 1px solid #e2e6ee;
+}
+h1 { font-size: 1.3rem; margin: 0; }
+.sub { margin: 4px 0 0; color: #5b6578; font-size: .9rem; }
+code { background: #eef1f6; padding: 1px 6px; border-radius: 4px; font-size: .85em; }
+
+.status { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 20px; font-weight: 600; font-size: .9rem; }
+.status .dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.status-connected { background: #e3f6ea; color: #1b7a3d; }
+.status-connecting, .status-reconnecting { background: #fff4dc; color: #946200; }
+.status-disconnected, .status-error, .status-stopped, .status-server { background: #fde8e8; color: #b42318; }
+.status-disabled, .status-unknown { background: #eceef2; color: #5b6578; }
+.status-connecting .dot, .status-reconnecting .dot { animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+
+.summary { display: flex; flex-wrap: wrap; gap: 22px; padding: 12px 28px; font-size: .88rem; color: #5b6578; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; padding: 8px 28px 28px; }
+.card { background: #fff; border: 1px solid #e2e6ee; border-radius: 12px; padding: 16px 18px; }
+.card-head { display: flex; justify-content: space-between; align-items: center; }
+.card h2 { font-size: 1.05rem; margin: 0; }
+.topic { margin: 4px 0 10px; }
+.badge { font-size: .75rem; padding: 2px 8px; border-radius: 10px; background: #eceef2; color: #5b6578; }
+.badge.live { background: #e3f6ea; color: #1b7a3d; }
+.badge.stale { background: #fff4dc; color: #946200; }
+
+.values { display: flex; flex-wrap: wrap; gap: 10px 22px; min-height: 52px; }
+.metric .label { font-size: .75rem; color: #5b6578; text-transform: uppercase; letter-spacing: .03em; }
+.metric .val { font-size: 1.55rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.metric .unit { font-size: .85rem; color: #5b6578; margin-left: 3px; }
+.metric .bool-on { color: #1b7a3d; }
+.metric .bool-off { color: #8a93a5; }
+.empty { color: #8a93a5; margin: 0; }
+.chart { width: 100%; height: 90px; margin-top: 10px; }
+.age { font-size: .78rem; color: #8a93a5; margin: 6px 0 0; }
+footer { padding: 0 28px 20px; color: #b42318; font-size: .85rem; min-height: 1em; }

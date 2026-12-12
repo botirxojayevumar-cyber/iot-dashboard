@@ -2,7 +2,8 @@
 
 Workflow (Task 3 / Task 8):
   1. retrieve relevant documentation from the RAG knowledge base,
-  2. ask the LLM to generate / modify the application source files,
+  2. pass the task + retrieved docs to Aider (aider-chat), which edits the
+     application source files with the local Ollama model,
   3. run syntax validation and automated tests,
   4. on failure send the errors back to the LLM (error correction loop),
   5. show the changes and ask a human for approval,
@@ -16,8 +17,9 @@ Commands:
   python agent/agent.py test                         # run the configured test commands
   python agent/agent.py publish                      # approval + git commit/push
 
+Code editing: AGENT_EDITOR = aider (default, needs `pip install -r requirements-agent.txt`)
+              | builtin (the agent calls the LLM itself and writes whole files).
 LLM provider is selected with AGENT_PROVIDER = ollama (default) | anthropic | openai.
-Only the Python standard library is used, so the agent runs anywhere.
 """
 import argparse
 import difflib
@@ -26,6 +28,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -137,6 +140,18 @@ CONFIG = {
         "mdn_sse": "https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events",
         "pytest_getting_started": "https://docs.pytest.org/en/stable/getting-started.html",
         "pytest_fixtures": "https://docs.pytest.org/en/stable/how-to/fixtures.html",
+    },
+
+    # --- code editor: Aider (aider-chat) -------------------------------
+    "editor": os.environ.get("AGENT_EDITOR", "aider"),
+    "aider": {
+        # litellm model name: Ollama chat API + the local coding model
+        "model": os.environ.get("AIDER_MODEL", "ollama_chat/qwen2.5-coder:7b"),
+        # "diff" = search/replace edits, so existing code is never truncated
+        "edit_format": os.environ.get("AIDER_EDIT_FORMAT", "diff"),
+        "args": ["--yes-always", "--no-auto-commits", "--no-dirty-commits",
+                 "--no-gitignore", "--no-show-model-warnings", "--no-check-update",
+                 "--analytics-disable", "--map-tokens", "0", "--no-pretty"],
     },
 
     # --- LLM ----------------------------------------------------------
@@ -385,7 +400,80 @@ def run_tests():
     return True, "\n\n".join(output)
 
 
+def aider_binary():
+    local = Path(sys.executable).parent / "aider"
+    return str(local) if local.exists() else shutil.which("aider")
+
+
+def aider_message(task, test_output=None):
+    """Task text for Aider: rules + broker settings + RAG documentation + task."""
+    docs = retrieve(task + " " + " ".join(CONFIG["mqtt"]["topics"]))
+    print("RAG retrieved:", ", ".join(f"{d['source']} ({d['score']})" for d in docs))
+    doc_text = "\n\n---\n\n".join(f"[{d['source']}]\n{d['text']}" for d in docs)
+    rules = CONFIG["system_prompt"].split("- Answer with COMPLETE files")[0]
+    text = (rules
+            + f"\nMQTT broker: {CONFIG['mqtt']['host']}:{CONFIG['mqtt']['port']}"
+            + f"\nTopics: {', '.join(CONFIG['mqtt']['topics'])}"
+            + f"\nDependencies: {', '.join(CONFIG['dependencies'])}"
+            + "\nEdit the existing files in place. Keep all existing code and tests.\n\n"
+            + f"## Relevant documentation (retrieved by RAG)\n\n{doc_text}\n\n## Task\n\n{task}\n")
+    if test_output:
+        text += ("\n## The automated tests failed\n\nFix the code so that all tests pass.\n\n"
+                 f"```\n{test_output[-4000:]}\n```\n")
+    return text
+
+
+def run_aider(task, files, test_output=None):
+    binary = aider_binary()
+    log_dir = AGENT_DIR / "runs"
+    log_dir.mkdir(exist_ok=True)
+    msg_file = log_dir / "aider_message.md"
+    msg_file.write_text(aider_message(task, test_output), encoding="utf-8")
+    cfg = CONFIG["aider"]
+    cmd = [binary, "--model", cfg["model"], "--edit-format", cfg["edit_format"], *cfg["args"],
+           "--message-file", str(msg_file), *files]
+    env = {**os.environ, "OLLAMA_API_BASE": CONFIG["ollama_url"]}
+    print("  $ aider --model", cfg["model"], "--message-file", msg_file.relative_to(PROJECT_ROOT),
+          " ".join(files))
+    return subprocess.run(cmd, cwd=PROJECT_ROOT, env=env).returncode == 0
+
+
+def develop_with_aider(task):
+    files = [f for f in context_files_for(task) if is_writable(f)]
+    print("Editor: Aider", "| files:", ", ".join(files))
+    # Snapshot, so a failed attempt never leaves the project broken.
+    backup = {f: (PROJECT_ROOT / f).read_text(encoding="utf-8")
+              for f in files if (PROJECT_ROOT / f).exists()}
+    test_output = None
+    for iteration in range(1, CONFIG["max_fix_iterations"] + 2):
+        print(f"\n=== Iteration {iteration}: Aider + {CONFIG['aider']['model']} ===")
+        if not run_aider(task, files, test_output):
+            print("  Aider exited with an error.")
+        print("Running automated tests...")
+        ok, test_output = run_tests()
+        if ok:
+            print("\nAll tests passed.")
+            return publish()
+        if iteration > CONFIG["max_fix_iterations"]:
+            break
+        print("Tests failed -> sending the errors back to Aider for correction.")
+    for rel, content in backup.items():
+        (PROJECT_ROOT / rel).write_text(content, encoding="utf-8")
+    print("\nGiving up after the maximum number of fix iterations; nothing was published.")
+    print("Rolled back:", ", ".join(backup))
+    return False
+
+
 def develop(task):
+    if CONFIG["editor"] == "aider":
+        if aider_binary():
+            return develop_with_aider(task)
+        print("Aider is not installed (pip install -r requirements-agent.txt); "
+              "using the built-in editor.")
+    return develop_builtin(task)
+
+
+def develop_builtin(task):
     messages = build_messages(task)
     for iteration in range(1, CONFIG["max_fix_iterations"] + 2):
         print(f"\n=== Iteration {iteration}: asking {CONFIG['provider']} / "

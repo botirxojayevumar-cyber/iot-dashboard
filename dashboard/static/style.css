@@ -29,6 +29,8 @@ code { background: #eef1f6; padding: 1px 6px; border-radius: 4px; font-size: .85
 .badge { font-size: .75rem; padding: 2px 8px; border-radius: 10px; background: #eceef2; color: #5b6578; }
 .badge.live { background: #e3f6ea; color: #1b7a3d; }
 .badge.stale { background: #fff4dc; color: #946200; }
+.badge.offline { background: #fde8e8; color: #b42318; }
+body.offline .metric .val { color: #b42318; }
 
 .values { display: flex; flex-wrap: wrap; gap: 10px 22px; min-height: 52px; }
 .metric .label { font-size: .75rem; color: #5b6578; text-transform: uppercase; letter-spacing: .03em; }

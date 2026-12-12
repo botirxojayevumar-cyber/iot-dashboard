@@ -6,13 +6,35 @@
   const COLORS = ["#2a6fdb", "#e07a10", "#1b9e5a", "#b8336a", "#7048e8", "#0b8a8a"];
   const STATUS_TEXT = {
     connected: "MQTT connected",
-    connecting: "Connecting to MQTT…",
-    reconnecting: "MQTT connection lost — reconnecting…",
+    connecting: "MQTT not connected — retrying…",
+    reconnecting: "MQTT not connected — retrying…",
     disconnected: "MQTT disconnected",
     error: "MQTT error",
     stopped: "MQTT stopped",
     disabled: "MQTT disabled",
   };
+
+  // Shown when the broker is not connected (or a sensor has sent nothing yet):
+  // every indicator is zero. Field names match the measured Arduino payloads.
+  const ZERO = {
+    thermo: { values: { temperature: 0, humidity: 0 }, units: { temperature: "°C", humidity: "%RH" } },
+    distance: { values: { distance: 0 }, units: { distance: "mm" } },
+    knob: { values: { value: 0, pressed: false }, units: {} },
+    movement: { values: { x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0 },
+                units: { x: "g", y: "g", z: "g", roll: "°/s", pitch: "°/s", yaw: "°/s" } },
+    buttons: { values: { A: false, B: false, C: false }, units: {} },
+  };
+
+  function showZero(name, card, offline) {
+    const zero = ZERO[name] || { values: {}, units: {} };
+    renderValues(card.querySelector("[data-role=values]"), zero.values, zero.units);
+    const badge = card.querySelector("[data-role=badge]");
+    badge.textContent = offline ? "offline" : "no data";
+    badge.className = "badge" + (offline ? " offline" : "");
+    card.querySelector("[data-role=age]").textContent = "";
+    const canvas = card.querySelector("[data-role=chart]");
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  }
 
   function fmt(value) {
     if (typeof value === "number") {
@@ -23,7 +45,8 @@
 
   function renderStatus(mqtt) {
     const el = document.getElementById("status");
-    el.className = "status status-" + (mqtt.state || "unknown");
+    // Anything other than "connected" is shown in red.
+    el.className = "status " + (mqtt.connected ? "status-connected" : "status-disconnected");
     let text = STATUS_TEXT[mqtt.state] || mqtt.state;
     if (!mqtt.connected && mqtt.last_error) text += " (" + mqtt.last_error + ")";
     document.getElementById("status-text").textContent = text;
@@ -96,20 +119,20 @@
     try {
       const data = await fetchJson("/api/sensors");
       renderStatus(data.mqtt);
+      const online = data.mqtt.connected === true;
+      document.body.classList.toggle("offline", !online);
       const stats = await fetchJson("/api/status");
-      document.getElementById("stat-received").textContent = stats.messages.received;
-      document.getElementById("stat-invalid").textContent = stats.messages.invalid;
-      document.getElementById("stat-unsupported").textContent = stats.messages.unsupported;
+      document.getElementById("stat-received").textContent = online ? stats.messages.received : 0;
+      document.getElementById("stat-invalid").textContent = online ? stats.messages.invalid : 0;
+      document.getElementById("stat-unsupported").textContent = online ? stats.messages.unsupported : 0;
 
       for (const [name, sensor] of Object.entries(data.sensors)) {
         const card = document.getElementById("card-" + name);
         if (!card) continue;
         const badge = card.querySelector("[data-role=badge]");
         const age = card.querySelector("[data-role=age]");
-        if (!sensor.values) {
-          badge.textContent = "no data";
-          badge.className = "badge";
-          age.textContent = "";
+        if (!online || !sensor.values) {
+          showZero(name, card, !online);
           continue;
         }
         renderValues(card.querySelector("[data-role=values]"), sensor.values, sensor.units);
